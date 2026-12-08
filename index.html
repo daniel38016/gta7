@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GTA 7 - Browser City</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:Arial,sans-serif}
+#hud{position:fixed;top:12px;left:12px;color:#fff;font-size:20px;text-shadow:2px 2px 3px #000}
+#stars{color:#ffd700;font-size:26px}
+#msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;background:rgba(0,0,0,.6);text-align:center}
+#msg h1{font-size:64px;margin:0;color:#ff3355;letter-spacing:4px}
+#msg button{font-size:22px;padding:10px 30px;margin-top:20px;cursor:pointer;border:0;border-radius:6px;background:#2ecc71;color:#fff}
+</style>
+</head>
+<body>
+<div id="hud">CASH: $<span id="cash">0</span> &nbsp; TIME: <span id="time">90</span><br><span id="stars"></span></div>
+<div id="msg"><h1>GTA 7</h1><p>Drive the city. Grab the green cash. Every pickup raises your wanted level.<br>Police chase you - get caught and you're BUSTED. Survive 90 seconds.</p><p>W/S or Up/Down = gas/brake &nbsp; A/D or Left/Right = steer</p><button id="go">PLAY</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,60,220);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+scene.add(new THREE.HemisphereLight(0xffffff,0x444444,0.9));
+const sun=new THREE.DirectionalLight(0xffffff,1.2);
+sun.position.set(60,100,40);sun.castShadow=true;
+sun.shadow.camera.left=-150;sun.shadow.camera.right=150;sun.shadow.camera.top=150;sun.shadow.camera.bottom=-150;
+sun.shadow.mapSize.set(2048,2048);
+scene.add(sun);
+const N=8,BLOCK=24,ROAD=12,CELL=BLOCK+ROAD,HALF=N*CELL/2;
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(N*CELL+40,N*CELL+40),new THREE.MeshLambertMaterial({color:0x333333}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const buildings=[];
+const colors=[0xc0392b,0x2980b9,0x8e44ad,0xd35400,0x7f8c8d,0x16a085,0xf1c40f,0xecf0f1];
+for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+const cx=-HALF+i*CELL+ROAD/2+BLOCK/2,cz=-HALF+j*CELL+ROAD/2+BLOCK/2;
+const side=new THREE.Mesh(new THREE.BoxGeometry(BLOCK+2,0.3,BLOCK+2),new THREE.MeshLambertMaterial({color:0x999999}));
+side.position.set(cx,0.15,cz);side.receiveShadow=true;scene.add(side);
+const h=8+Math.random()*40;
+const b=new THREE.Mesh(new THREE.BoxGeometry(BLOCK-4,h,BLOCK-4),new THREE.MeshLambertMaterial({color:colors[(i*3+j)%colors.length]}));
+b.position.set(cx,h/2,cz);b.castShadow=true;b.receiveShadow=true;scene.add(b);
+buildings.push({x:cx,z:cz,r:BLOCK/2});
+}
+for(let k=0;k<=N;k++){
+const p=-HALF+k*CELL;
+for(const horiz of [true,false]){
+const line=new THREE.Mesh(new THREE.PlaneGeometry(horiz?N*CELL:0.4,horiz?0.4:N*CELL),new THREE.MeshBasicMaterial({color:0xffdd00}));
+line.rotation.x=-Math.PI/2;line.position.set(horiz?0:p,0.02,horiz?p:0);scene.add(line);
+}
+}
+function makeCar(color,isCop){
+const g=new THREE.Group();
+const body=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.9,4.2),new THREE.MeshLambertMaterial({color}));
+body.position.y=0.9;body.castShadow=true;g.add(body);
+const top=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.7,2.2),new THREE.MeshLambertMaterial({color:isCop?0xffffff:0x222222}));
+top.position.set(0,1.7,-0.2);top.castShadow=true;g.add(top);
+const wg=new THREE.CylinderGeometry(0.45,0.45,0.4,12);wg.rotateZ(Math.PI/2);
+const wm=new THREE.MeshLambertMaterial({color:0x111111});
+for(const [x,z] of [[-1.1,1.4],[1.1,1.4],[-1.1,-1.4],[1.1,-1.4]]){const w=new THREE.Mesh(wg,wm);w.position.set(x,0.45,z);g.add(w);}
+if(isCop){
+const red=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.25,0.4),new THREE.MeshBasicMaterial({color:0xff0000}));red.position.set(-0.4,2.15,-0.2);g.add(red);
+const blue=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.25,0.4),new THREE.MeshBasicMaterial({color:0x0044ff}));blue.position.set(0.4,2.15,-0.2);g.add(blue);
+g.userData.lights=[red,blue];
+}
+scene.add(g);return g;
+}
+const player=makeCar(0xff6600,false);
+let cops=[],cashItems=[],speed=0,heading=0,cash=0,wanted=0,timeLeft=90,running=false,last=0,flash=0;
+const keys={};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function roadPoint(){
+const k=Math.floor(Math.random()*(N+1)),t=(Math.random()-0.5)*N*CELL*0.95;
+const p=-HALF+k*CELL;return Math.random()<0.5?{x:p,z:t}:{x:t,z:p};
+}
+function spawnCash(){
+const m=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.5,1.5),new THREE.MeshLambertMaterial({color:0x2ecc71,emissive:0x0b5d1e}));
+const p=roadPoint();m.position.set(p.x,1.5,p.z);scene.add(m);cashItems.push(m);
+}
+function spawnCop(){
+const c=makeCar(0x111111,true);
+let p;do{p=roadPoint();}while(Math.hypot(p.x-player.position.x,p.z-player.position.z)<60);
+c.position.set(p.x,0,p.z);c.userData.h=0;cops.push(c);
+}
+function blocked(x,z){
+if(Math.abs(x)>HALF+10||Math.abs(z)>HALF+10)return true;
+for(const b of buildings){if(Math.abs(x-b.x)<b.r+1.2&&Math.abs(z-b.z)<b.r+1.2)return true;}
+return false;
+}
+function reset(){
+cops.forEach(c=>scene.remove(c));cashItems.forEach(c=>scene.remove(c));
+cops=[];cashItems=[];speed=0;heading=0;cash=0;wanted=0;timeLeft=90;
+player.position.set(-HALF,0,-HALF);player.rotation.y=0;
+for(let i=0;i<10;i++)spawnCash();
+}
+function hud(){
+document.getElementById('cash').textContent=cash;
+document.getElementById('time').textContent=Math.ceil(timeLeft);
+document.getElementById('stars').textContent='★'.repeat(wanted)+'☆'.repeat(5-wanted);
+}
+function end(title,text){
+running=false;const m=document.getElementById('msg');
+m.innerHTML='<h1>'+title+'</h1><p>'+text+'</p><button id="go">PLAY AGAIN</button>';
+m.style.display='flex';document.getElementById('go').onclick=start;
+}
+function start(){reset();document.getElementById('msg').style.display='none';running=true;last=performance.now();}
+document.getElementById('go').onclick=start;
+function update(dt){
+const up=keys['w']||keys['arrowup'],down=keys['s']||keys['arrowdown'];
+const left=keys['a']||keys['arrowleft'],right=keys['d']||keys['arrowright'];
+if(up)speed+=30*dt;if(down)speed-=40*dt;
+speed*=1-1.2*dt;speed=Math.max(-12,Math.min(38,speed));
+if(Math.abs(speed)>0.5)heading+=(left?1:0)*(right?0:1)*2.2*dt*Math.sign(speed)-(right?1:0)*(left?0:1)*2.2*dt*Math.sign(speed);
+const nx=player.position.x+Math.sin(heading)*speed*dt,nz=player.position.z+Math.cos(heading)*speed*dt;
+if(blocked(nx,nz)){speed*=-0.3;}else{player.position.x=nx;player.position.z=nz;}
+player.rotation.y=heading;
+for(let i=cashItems.length-1;i>=0;i--){
+const c=cashItems[i];c.rotation.y+=3*dt;
+if(c.position.distanceTo(new THREE.Vector3(player.position.x,1.5,player.position.z))<3){
+scene.remove(c);cashItems.splice(i,1);cash+=100;spawnCash();
+if(wanted<5){wanted++;spawnCop();}
+}
+}
+flash+=dt*8;
+for(const c of cops){
+const dx=player.position.x-c.position.x,dz=player.position.z-c.position.z;
+const target=Math.atan2(dx,dz);let diff=target-c.userData.h;
+diff=Math.atan2(Math.sin(diff),Math.cos(diff));
+c.userData.h+=Math.max(-2*dt,Math.min(2*dt,diff));
+const cs=16+wanted*3;
+const cx=c.position.x+Math.sin(c.userData.h)*cs*dt,cz=c.position.z+Math.cos(c.userData.h)*cs*dt;
+if(!blocked(cx,cz)){c.position.x=cx;c.position.z=cz;}else{c.userData.h+=1.5*dt*10;}
+c.rotation.y=c.userData.h;
+const on=Math.floor(flash)%2===0;c.userData.lights[0].visible=on;c.userData.lights[1].visible=!on;
+if(Math.hypot(dx,dz)<3.2)return end('BUSTED','The police got you. Cash: $'+cash);
+}
+timeLeft-=dt;
+if(timeLeft<=0)return end('YOU ESCAPED','You survived with $'+cash+' and '+wanted+' stars.');
+const cam=new THREE.Vector3(player.position.x-Math.sin(heading)*12,7,player.position.z-Math.cos(heading)*12);
+camera.position.lerp(cam,Math.min(1,5*dt));
+camera.lookAt(player.position.x,1.5,player.position.z);
+hud();
+}
+function loop(now){
+requestAnimationFrame(loop);
+const dt=Math.min(0.05,(now-last)/1000);last=now;
+if(running)update(dt);
+else{camera.position.set(Math.sin(now/4000)*120,70,Math.cos(now/4000)*120);camera.lookAt(0,0,0);}
+renderer.render(scene,camera);
+}
+reset();hud();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
