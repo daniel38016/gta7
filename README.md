@@ -1,5 +1,7 @@
 # GTA 7 - Terminal Shooter
 
+**Play the 3D city version in your browser (no install):** https://daniel38016.github.io/Proc-test/
+
 A small arcade shooter written in pure Bash. It runs in a Linux or WSL terminal (Bash 4+) with nothing to install.
 
 ## How to play
